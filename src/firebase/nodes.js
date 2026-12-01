@@ -3,7 +3,7 @@
 //ROOT_RESTORAN PROMENI
 //DATUM APK I TO JE TO
 
-export const ROOT_RESTORAN = "PicerijaBordo";
+export const ROOT_RESTORAN = "ELAN";
 export const ORDERS_RESTORAN = "OrdersRestoran";
 export const ORDER_PREPARATION_FOOD = "priprema";
 export const ORDER_PREPARATION_DRINKS = "priprema1";
