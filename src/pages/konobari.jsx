@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { isFirstShift } from "../utils/smjenaManager";
+import { useCurrency } from "../contexts/CurrencyContext";
 import { onValue, get, update, runTransaction } from "firebase/database";
 import {
   completeOrdersRestoran,
@@ -19,9 +20,6 @@ const parsePrice = (value) => {
   const cleaned = String(value ?? "0").replace(",", ".").replace(/[^0-9.-]/g, "");
   return Number(cleaned) || 0;
 };
-
-const formatMoney = (value) =>
-  `${value.toLocaleString("sr-Latn", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
 const receiptStockItems = (receipt) => {
   const raw = receipt?.[N.STOCK_ITEMS];
@@ -54,6 +52,8 @@ const withTimeout = (promise, timeoutMs, label) => {
 };
 
 export default function Konobari() {
+  const { formatCurrency } = useCurrency();
+  const formatMoney = formatCurrency;
   const [completedOrders, setCompletedOrders] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -511,7 +511,7 @@ export default function Konobari() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10, flexWrap: "wrap", gap: 8 }}>
                   <div style={{ fontSize: 11, color: "#718078" }}>{order.status}</div>
                     <div style={{ fontWeight: 850, fontSize: 17, color: "#176B55" }}>
-                    {order.totalPrice} €
+                    {formatCurrency(order.totalPrice)}
                   </div>
                 </div>
                 {isStorniran && order.razlogStorniranja && (

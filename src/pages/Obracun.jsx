@@ -3,6 +3,8 @@ import { child, get, onValue, runTransaction, update } from "firebase/database";
 import { artikliRestoran, formaRestoran, globalLockRef, menuDrinkItem, menuDrinkItems, menuDrinkStockPath, obracunRestoran, rootRestoran, usersRestoran } from "../firebase/refs";
 import { sentenceCase } from "./animationText";
 import * as N from "../firebase/nodes";
+import { useCurrency } from "../contexts/CurrencyContext";
+import { DEFAULT_CURRENCY, formatCurrency, currencySymbol } from "../utils/currency";
 
 const pageStyle = {
   width: "100%", minHeight: "100vh", boxSizing: "border-box", padding: "18px clamp(8px, 1.2vw, 18px) 40px",
@@ -54,7 +56,7 @@ const parseCents = (value) => {
   return sign * cents;
 };
 const euros = (cents) => (Number(cents || 0) / 100).toFixed(2);
-const money = (value) => euros(parseCents(value) ?? 0);
+const money = (value, currency = DEFAULT_CURRENCY) => formatCurrency(euros(parseCents(value) ?? 0), currency);
 const formatQuantity = (value) => Number.isInteger(number(value)) ? String(number(value)) : String(number(value));
 const dateOrder = (key) => {
   const match = String(key).match(/^(\d{1,2})_(\d{1,2})_(\d{4})$/);
@@ -192,7 +194,7 @@ function downloadBeverageStockPdf(items, title = "Trenutno stanje artikala", cus
   window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
 }
 
-function downloadPdfFile(title, dateTime, items, report, fileName = title, savedByName = "", openAfterSave = false, exactDownloadName = "", showExportMetadata = false) {
+function downloadPdfFile(title, dateTime, items, report, fileName = title, savedByName = "", openAfterSave = false, exactDownloadName = "", showExportMetadata = false, currency = DEFAULT_CURRENCY) {
   const pdfWindow = openAfterSave ? window.open("about:blank", "_blank") : null;
   let rows = Array.isArray(items) ? items : cleanItems(items);
   if (!rows.length && report?.artikli) rows = cleanItems(report.artikli);
@@ -260,7 +262,7 @@ function downloadPdfFile(title, dateTime, items, report, fileName = title, saved
   };
   const drawRow = (page, item, index) => {
     const ostaloWhole = String(Math.round(number(item.ostalo)));
-    const values = [index + 1, item.naziv, item.jedinica_mjere, formatQuantity(item.stanje_prethodno), formatQuantity(item.novo), formatQuantity(item.ubaceno), formatQuantity(item.ukupno), formatQuantity(item.kolicina), `${money(item.cijena)} €`, `${money(item.vrijednost)} €`, ostaloWhole];
+    const values = [index + 1, item.naziv, item.jedinica_mjere, formatQuantity(item.stanje_prethodno), formatQuantity(item.novo), formatQuantity(item.ubaceno), formatQuantity(item.ukupno), formatQuantity(item.kolicina), money(item.cijena, currency), money(item.vrijednost, currency), ostaloWhole];
     let x = 40; page.ctx.font = "16px Arial"; page.ctx.textAlign = "center"; page.ctx.fillStyle = "#25364a";
     values.forEach((value, column) => {
       page.rect(x, page.y, widths[column], 31, index % 2 ? "#f5f8f7" : "#fff");
@@ -291,7 +293,7 @@ function downloadPdfFile(title, dateTime, items, report, fileName = title, saved
     groups.forEach(([heading, rows], group) => {
       const w = groupWidths[group]; page.ctx.fillStyle = "#176b55"; page.ctx.fillRect(x, y, w, 44); page.ctx.strokeStyle = "#9eada5"; page.ctx.strokeRect(x, y, w, groupH);
       page.ctx.fillStyle = "white"; page.ctx.font = "bold 18px Arial"; page.ctx.textAlign = "center"; page.ctx.fillText(heading, x + w / 2, y + 22, w - 16);
-      rows.forEach(([label, value], row) => { const ry = y + 44 + row * 36; page.ctx.fillStyle = row % 2 ? "#f7faf8" : "white"; page.ctx.fillRect(x, ry, w, 36); page.ctx.strokeStyle = "#d0d9d4"; page.ctx.strokeRect(x, ry, w, 36); page.ctx.fillStyle = "#25364a"; page.ctx.textAlign = "left"; page.ctx.font = "16px Arial"; page.ctx.fillText(`${label}:`, x + 10, ry + 18, w * .56); page.ctx.font = "bold 16px Arial"; page.ctx.fillText(typeof value === "number" ? money(value) : String(value ?? ""), x + w * .43, ry + 18, w * .55 - 10); });
+      rows.forEach(([label, value], row) => { const ry = y + 44 + row * 36; page.ctx.fillStyle = row % 2 ? "#f7faf8" : "white"; page.ctx.fillRect(x, ry, w, 36); page.ctx.strokeStyle = "#d0d9d4"; page.ctx.strokeRect(x, ry, w, 36); page.ctx.fillStyle = "#25364a"; page.ctx.textAlign = "left"; page.ctx.font = "16px Arial"; page.ctx.fillText(`${label}:`, x + 10, ry + 18, w * .56); page.ctx.font = "bold 16px Arial"; page.ctx.fillText(typeof value === "number" ? money(value, currency) : String(value ?? ""), x + w * .43, ry + 18, w * .55 - 10); });
       x += w + 12;
     });
   }
@@ -324,6 +326,7 @@ function downloadPdfFile(title, dateTime, items, report, fileName = title, saved
 }
 
 export default function Obracun() {
+  const { currency } = useCurrency();
   const user = useMemo(() => {
     try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; }
   }, []);
@@ -915,7 +918,7 @@ export default function Obracun() {
     ["Zarada", [["Zarada", currentHistory.zarada]]],
     ["Smjena / Konobari", [["Smjena", currentHistory.smjena], ["Konobari", historyWaiterNames]]],
   ];
-  const summaryValue = (value) => value === null || value === undefined || value === "" ? "" : typeof value === "number" ? money(value) : String(value);
+  const summaryValue = (value) => value === null || value === undefined || value === "" ? "" : typeof value === "number" ? money(value, currency) : String(value);
 
   const tableHeader = (actions = false) => <thead>
     <tr>{["#", "Naziv", "Jedinica", "Stanje prethodno", "Novo stanje", "Ubačeno", "Ukupno"].map((heading) => <th key={heading} rowSpan={2} style={headerCell}>{heading}</th>)}
@@ -1094,7 +1097,7 @@ export default function Obracun() {
               <button
                 type="button"
                 style={{ ...buttonStyle, padding: "7px 13px", fontSize: 13 }}
-              onClick={() => downloadPdfFile(`Obračun artikala ${currentDailyRecord.datum}`, `${currentDailyRecord.datum} ${currentDailyRecord.vrijeme || ""}`, displayedDailyItems, null, `Obracun_${selectedDailyDate}`, currentDailyRecord.sacuvao || "Sistem", true, dailyObracunPdfName(currentDailyRecord, selectedDailyDate), true)}
+              onClick={() => downloadPdfFile(`Obračun artikala ${currentDailyRecord.datum}`, `${currentDailyRecord.datum} ${currentDailyRecord.vrijeme || ""}`, displayedDailyItems, null, `Obracun_${selectedDailyDate}`, currentDailyRecord.sacuvao || "Sistem", true, dailyObracunPdfName(currentDailyRecord, selectedDailyDate), true, currency)}
               >Otvori PDF</button>
               <button
                 type="button"
@@ -1130,8 +1133,8 @@ export default function Obracun() {
                       <td style={{ ...cell, textAlign: "center" }}>{formatQuantity(item.ubaceno)}</td>
                       <td style={{ ...cell, textAlign: "center", fontWeight: 700 }}>{formatQuantity(item.ukupno)}</td>
                       <td style={{ ...cell, textAlign: "center" }}>{formatQuantity(item.kolicina)}</td>
-                      <td style={{ ...cell, textAlign: "right" }}>{money(item.cijena)} €</td>
-                      <td style={{ ...cell, textAlign: "right", fontWeight: 700 }}>{money(item.vrijednost)} €</td>
+                      <td style={{ ...cell, textAlign: "right" }}>{money(item.cijena, currency)}</td>
+                      <td style={{ ...cell, textAlign: "right", fontWeight: 700 }}>{money(item.vrijednost, currency)}</td>
                       <td style={{ ...cell, textAlign: "center", fontWeight: 800, color: Number(item.ostalo) < 6 ? "#d32f2f" : "#176b55" }}>{formatQuantity(item.ostalo)}</td>
                     </tr>
                   ))}
@@ -1193,11 +1196,11 @@ export default function Obracun() {
           <section className="accounting-panel" style={panelStyle}>
             <select value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)}>{dates.map((date) => <option key={date} value={date}>{displayDate(date)}</option>)}</select>
             <select value={selectedTime} onChange={(e) => setSelectedTime(e.target.value)}>{times.map((time) => <option key={time} value={time}>{displayTime(time)}</option>)}</select>
-            <button onClick={() => downloadPdfFile("Dnevni obračun pića", `${displayDate(selectedDate)} ${displayTime(selectedTime)}`, historyItems, currentHistory, `Obracun_${selectedDate}_${selectedTime}`, savedByName)}>PDF</button>
+            <button onClick={() => downloadPdfFile("Dnevni obračun pića", `${displayDate(selectedDate)} ${displayTime(selectedTime)}`, historyItems, currentHistory, `Obracun_${selectedDate}_${selectedTime}`, savedByName, false, "", false, currency)}>PDF</button>
             <table>{tableHeader()}<tbody>{historyItems.map((item, index) => <tr key={item.id}><td>{item.naziv}</td></tr>)}</tbody></table>
           </section>
           <section className="accounting-panel" style={panelStyle}>
-            <button onClick={() => downloadPdfFile("Stanje od poslednjeg obračuna artikala", currentPdfDateTime(), items, null, "Stanje_artikala")}>PDF</button>
+            <button onClick={() => downloadPdfFile("Stanje od poslednjeg obračuna artikala", currentPdfDateTime(), items, null, "Stanje_artikala", "", false, "", false, currency)}>PDF</button>
             <table>{tableHeader(true)}<tbody>{items.map((item) => <tr key={item.id}><td><button onClick={() => openEdit(item)}>Izmijeni</button><button onClick={() => deleteItem(item)}>Obriši</button></td></tr>)}</tbody></table>
           </section>
         </>)}
@@ -1311,7 +1314,7 @@ export default function Obracun() {
       <section role="dialog" aria-modal="true" style={{ width: "100%", maxWidth: 460, maxHeight: "90vh", overflowY: "auto", background: "white", borderRadius: 16, padding: 20 }}>
         <h2>{dialog.type === "new" ? "Novi artikal" : "Izmijeni artikal"}</h2>
         <div style={{ display: "grid", gap: 11 }}>
-          {[["naziv", "Naziv artikla", "text"], ["jedinica_mjere", "Jedinica mjere", "text"], ...(dialog.type === "edit" ? [["stanje_prethodno", "Preostalo stanje", "decimal"]] : []), ["ubaceno", dialog.type === "new" ? "Početno ubačeno" : "Ubačeno", "decimal"], ...(dialog.type === "edit" ? [["kolicina", "Prodato", "decimal"]] : []), ["cijena", "Cijena (€)", "decimal"]].map(([key, label, type]) => <label key={key} style={{ display: "grid", gap: 5, color: "#62736c", fontSize: 12, fontWeight: 750 }}>{label}<input style={inputStyle} value={form[key]} onChange={(e) => setForm((c) => ({ ...c, [key]: e.target.value }))} /></label>)}
+          {[["naziv", "Naziv artikla", "text"], ["jedinica_mjere", "Jedinica mjere", "text"], ...(dialog.type === "edit" ? [["stanje_prethodno", "Preostalo stanje", "decimal"]] : []), ["ubaceno", dialog.type === "new" ? "Početno ubačeno" : "Ubačeno", "decimal"], ...(dialog.type === "edit" ? [["kolicina", "Prodato", "decimal"]] : []), ["cijena", `Cijena (${currencySymbol(currency)})`, "decimal"]].map(([key, label, type]) => <label key={key} style={{ display: "grid", gap: 5, color: "#62736c", fontSize: 12, fontWeight: 750 }}>{label}<input style={inputStyle} value={form[key]} onChange={(e) => setForm((c) => ({ ...c, [key]: e.target.value }))} /></label>)}
         </div>
         {dialogError && <div role="alert" style={{ marginTop: 12, borderRadius: 9, padding: 10, background: "#fef2f2", color: "#991b1b", fontSize: 13 }}>{dialogError}</div>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}><button style={buttonStyle} onClick={() => setDialog(null)}>Otkaži</button><button disabled={saving} style={{ ...buttonStyle, background: "#176b55", borderColor: "#176b55", color: "white" }} onClick={saveItem}>{saving ? "Čuvam…" : "Sačuvaj"}</button></div>

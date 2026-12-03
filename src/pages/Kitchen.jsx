@@ -38,6 +38,7 @@ import {
 import { sentenceCase } from "./animationText";
 
 import * as N from "../firebase/nodes";
+import { useCurrency } from "../contexts/CurrencyContext";
 
 import { ChefHat, Trash2, X } from "lucide-react";
 
@@ -66,6 +67,7 @@ const readKitchenDepartmentCache = () => {
 
 
 export default function Kitchen() {
+  const { formatCurrency } = useCurrency();
 	
 	
 		
@@ -276,6 +278,9 @@ const vibrate = () => {
     }
     return matched.length > 0 ? matched.join("\n") : (order.name || "");
   };
+
+  const getDepartmentNotificationTitle = (department) =>
+    department === "drinks" ? "PIĆE je spremno" : "HRANA je spremna";
 
   const sendPushNotification = async (
     userId,
@@ -530,7 +535,7 @@ const getWaitMinutes = (order, nowTs) => {
       return Number.isFinite(price) && price >= 0 ? price : null;
     }
 
-    let value = String(price ?? "").trim().replace(/[\s€]/g, "");
+    let value = String(price ?? "").trim().replace(/[\s€$]/g, "").replace(/\b(?:BAM|KM|RSD|USD|EUR)\b/gi, "");
     if (!value) return null;
 
     const comma = value.lastIndexOf(",");
@@ -553,10 +558,7 @@ const getWaitMinutes = (order, nowTs) => {
     const value = parseOrderPrice(price);
     if (value === null) return "Cijena nije zabilježena";
 
-    return `${value.toLocaleString("de-DE", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })} €`;
+    return formatCurrency(value);
   };
 
   useEffect(() => {
@@ -877,7 +879,15 @@ const getWaitMinutes = (order, nowTs) => {
       const markedHasFood = markedTypes.length === 0 || markedTypes.some((type) => type !== "drinks");
       const markedHasDrinks = markedTypes.some((type) => type === "drinks");
       if ((markedHasFood && markedOrder.foodCompleted !== true) ||
-          (markedHasDrinks && markedOrder.drinkCompleted !== true)) return "partial";
+          (markedHasDrinks && markedOrder.drinkCompleted !== true)) {
+        sendPushNotification(
+          userId,
+          orderId,
+          getDepartmentNotificationTitle(department),
+          getDepartmentItemNames(markedOrder, department)
+        ).catch((error) => console.error("Push notifikacija nije poslata", error));
+        return "partial";
+      }
 
       // Obje stavke su završene - slijedi finalizacija
       globalAttempted = true;
@@ -923,9 +933,7 @@ const getWaitMinutes = (order, nowTs) => {
       if ((hasFood && finalOrder.foodCompleted !== true) ||
           (hasDrinks && finalOrder.drinkCompleted !== true)) {
         await releaseOwnedLock(globalRef, token, "False").catch(console.error);
-        const pushTitle = department === "drinks"
-          ? "ŠANK je završio narudžbu"
-          : "KUHINJA je završila narudžbu";
+        const pushTitle = getDepartmentNotificationTitle(department);
         const pushBody = getDepartmentItemNames(finalOrder, department);
         sendPushNotification(userId, orderId, pushTitle, pushBody).catch((error) =>
           console.error("Push notifikacija nije poslata", error)

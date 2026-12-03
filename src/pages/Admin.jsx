@@ -4,6 +4,8 @@ import { Utensils, Wine } from "lucide-react";
 import { menuRestoran, menuShowFood, menuShowDrinks, ordersRestoran } from "../firebase/refs";
 import * as N from "../firebase/nodes";
 import { sentenceCase } from "./animationText";
+import { useCurrency } from "../contexts/CurrencyContext";
+import { currencySymbol } from "../utils/currency";
 
 const styles = {
   page: { minHeight: "100vh", width: "100%", boxSizing: "border-box", background: "#f4f7f6", color: "#17231f", padding: "18px clamp(8px, 1.2vw, 20px) 100px", fontFamily: "Inter,system-ui,sans-serif" },
@@ -60,6 +62,8 @@ const newEntry = (id, item = {}) => ({
 });
 
 export default function Admin() {
+  const { currency, formatCurrency } = useCurrency();
+  const activeCurrencySymbol = currencySymbol(currency);
   const user = useMemo(() => {
     try { return JSON.parse(localStorage.getItem("user") || "null"); }
     catch { return null; }
@@ -509,7 +513,7 @@ export default function Admin() {
 
   const openFieldEditor = (item, field) => {
     setDialogError("");
-    const titles = { category: "Kategorija", name: "Naziv artikla", description: "Opis artikla", price: "Cijena (€)" };
+    const titles = { category: "Kategorija", name: "Naziv artikla", description: "Opis artikla", price: `Cijena (${activeCurrencySymbol})` };
     setEditValue(item[field]);
     setModal({ type: "edit", id: item.id, field, fieldTitle: titles[field], itemName: item.name || "Artikal" });
   };
@@ -783,7 +787,7 @@ export default function Admin() {
                 <button type="button" onClick={() => openFieldEditor(item, "name")} style={{ display: "grid", gap: 4, width: "100%", minWidth: 0, border: "1px solid #dce5e1", ...fieldBoxStyle(item, "name", "#fff"), borderRadius: 10, padding: "9px 11px", color: "#176b55", fontSize: 16, lineHeight: 1.35, fontWeight: 650, textAlign: "left", whiteSpace: "normal", overflowWrap: "anywhere", cursor: "pointer" }}><span style={{ color: "#829089", fontSize: 10, fontWeight: 750, letterSpacing: ".04em", textTransform: "uppercase" }}>Naziv artikla</span>{item.name || "Unesi naziv artikla"}</button>
                 <button type="button" onClick={() => openFieldEditor(item, "description")} style={{ display: "grid", gap: 4, width: "100%", minWidth: 0, minHeight: 66, border: "1px solid #dce5e1", ...fieldBoxStyle(item, "description", "#fbfcfb"), borderRadius: 10, padding: "9px 11px", color: "#64756e", fontSize: 13, lineHeight: 1.45, textAlign: "left", whiteSpace: "pre-wrap", overflowWrap: "anywhere", cursor: "pointer" }}><span style={{ color: "#829089", fontSize: 10, fontWeight: 750, letterSpacing: ".04em", textTransform: "uppercase" }}>Opis</span>{item.description || "Dodaj opis artikla…"}</button>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: "auto", paddingTop: 10, borderTop: "1px solid #edf1ef", flexWrap: "wrap" }}>
-                  <button type="button" onClick={() => openFieldEditor(item, "price")} style={{ border: "1px solid #b9d8ca", ...fieldBoxStyle(item, "price", "#eef7f2"), borderRadius: 10, padding: "9px 12px", color: "#174d3d", fontSize: 16, fontWeight: 800, cursor: "pointer" }}><span style={{ marginRight: 8, color: "#829089", fontSize: 10, letterSpacing: ".04em", textTransform: "uppercase" }}>Cijena</span>{parsePrice(item.price)?.toFixed(2) ?? item.price} €</button>
+                  <button type="button" onClick={() => openFieldEditor(item, "price")} style={{ border: "1px solid #b9d8ca", ...fieldBoxStyle(item, "price", "#eef7f2"), borderRadius: 10, padding: "9px 12px", color: "#174d3d", fontSize: 16, fontWeight: 800, cursor: "pointer" }}><span style={{ marginRight: 8, color: "#829089", fontSize: 10, letterSpacing: ".04em", textTransform: "uppercase" }}>Cijena</span>{formatCurrency(parsePrice(item.price) ?? item.price)}</button>
                   <button type="button" onClick={() => { setDialogError(""); setModal({ type: "delete", id: item.id }); }} style={{ ...styles.button, color: "#a32d31", padding: "8px 11px" }}>Ukloni artikal</button>
                 </div>
               </article>
@@ -812,7 +816,7 @@ export default function Admin() {
                 <label style={styles.label}>Kategorija<input style={styles.input} value={addForm.category} onChange={(event) => setAddForm({ ...addForm, category: event.target.value })} placeholder="Postojeća ili nova kategorija" /></label>
                 <label style={styles.label}>Naziv artikla<input style={styles.input} value={addForm.name} onChange={(event) => setAddForm({ ...addForm, name: event.target.value })} /></label>
                 <label style={styles.label}>Opis<textarea style={{ ...styles.input, minHeight: 72, resize: "vertical" }} value={addForm.description} onChange={(event) => setAddForm({ ...addForm, description: event.target.value })} /></label>
-                <label style={styles.label}>Cijena (€)<input style={styles.input} inputMode="decimal" value={addForm.price} onChange={(event) => setAddForm({ ...addForm, price: event.target.value })} placeholder="npr. 4,50" /></label>
+                <label style={styles.label}>Cijena ({activeCurrencySymbol})<input style={styles.input} inputMode="decimal" value={addForm.price} onChange={(event) => setAddForm({ ...addForm, price: event.target.value })} placeholder="npr. 4,50" /></label>
                 {menuType === "drinks" && <label style={styles.label}>Količina na stanju<input style={styles.input} inputMode="decimal" value={addForm[N.MENU_STANJE]} onFocus={(event) => { if (event.target.value === "0") setAddForm((current) => ({ ...current, [N.MENU_STANJE]: "" })); }} onBlur={(event) => { if (event.target.value === "") setAddForm((current) => ({ ...current, [N.MENU_STANJE]: "0" })); }} onChange={(event) => setAddForm((current) => ({ ...current, [N.MENU_STANJE]: event.target.value }))} placeholder="npr. 10" /></label>}
               </div>
             </>}
@@ -821,7 +825,7 @@ export default function Admin() {
               <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
                 {[{ label: "Povećaj", value: 1 }, { label: "Smanji", value: -1 }].map((option) => <button key={option.value} type="button" onClick={() => setBulkDirection(option.value)} style={{ ...styles.button, flex: 1, borderColor: bulkDirection === option.value ? "#176b55" : "#d8e3de", background: bulkDirection === option.value ? "#edf5f1" : "white", color: bulkDirection === option.value ? "#176b55" : "#53675f" }}>{option.label}</button>)}
               </div>
-              <label style={styles.label}>Iznos (€)<input style={styles.input} inputMode="decimal" value={bulkAmount} onChange={(event) => setBulkAmount(event.target.value)} placeholder="0,1" /></label>
+              <label style={styles.label}>Iznos ({activeCurrencySymbol})<input style={styles.input} inputMode="decimal" value={bulkAmount} onChange={(event) => setBulkAmount(event.target.value)} placeholder="0,1" /></label>
             </>}
             {modal.type === "edit" && <>
               <p style={{ margin: "0 0 12px", color: "#718078", fontSize: 13 }}>Izmjena se primijeni na meni nakon potvrde, a na server se šalje kada sačuvaš.</p>

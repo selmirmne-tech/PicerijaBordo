@@ -6,6 +6,7 @@ import * as N from "../firebase/nodes";
 import CartModal from "../components/CartModal";
 import { Check, Mic, Minus, Plus, RotateCcw, X } from "lucide-react";
 import { displayVoiceTranscript, inferVoiceQuantity, resolveVoiceOrder } from "../utils/voiceOrder";
+import { useCurrency } from "../contexts/CurrencyContext";
 
 const MENU_CACHE_KEY = "restoran_menu";
 const MENU_DATE_KEY = "restoran_menu_date";
@@ -67,6 +68,7 @@ const readCurrentMenu = (data, menuNode = "Podaci") => {
 };
 
 export default function Naruci() {
+  const { formatCurrency } = useCurrency();
 const navigate = useNavigate();
   const [menu, setMenu] = useState([]);
   const [menuType, setMenuType] = useState("food");
@@ -1345,25 +1347,10 @@ className="
 mt-auto
 pt-4
 flex
-justify-between
+justify-start
 items-center
 "
 >
-
-
-<span
-className="
-text-xs
-uppercase
-opacity-60
-font-bold
-"
->
-
-Cijena
-
-</span>
-
 
 
 <span
@@ -1374,7 +1361,7 @@ text-orange-500
 "
 >
 
-{item.price} €
+{formatCurrency(item.price)}
 
 </span>
 
@@ -1779,7 +1766,7 @@ animate-textUp
                         <span className="min-w-7 text-center text-base font-black">{quantity}</span>
                         <button type="button" onClick={() => changeVoiceCandidateQuantity(item.id, 1)} className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-lg font-black text-emerald-800 hover:bg-emerald-100" aria-label="Povećaj količinu"><Plus size={17} /></button>
                       </div>
-                      <span className="text-lg font-black text-emerald-700">{(price * quantity).toFixed(2)} €</span>
+                      <span className="text-lg font-black text-emerald-700">{formatCurrency(price * quantity)}</span>
                     </div>
                   </article>
                 );

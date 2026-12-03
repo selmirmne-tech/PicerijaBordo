@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useCurrency } from "../contexts/CurrencyContext";
 
 export default function CartModal({
   cart,
@@ -13,7 +14,7 @@ export default function CartModal({
   sending,
   seconds,
 }) {
-
+  const { formatCurrency } = useCurrency();
 
 
 
@@ -402,7 +403,7 @@ items.map(item=>(
                     "
                   >
 
-                    {(Number(item.price) * item.qty).toFixed(2)} €
+                    {formatCurrency(Number(item.price) * item.qty)}
 
                   </div>
 
@@ -480,7 +481,7 @@ shadow-[0_-10px_30px_rgba(0,0,0,0.4)]
                 text-3xl
               "
             >
-              {totalPrice.toFixed(2)} €
+              {formatCurrency(totalPrice)}
             </span>
 
 

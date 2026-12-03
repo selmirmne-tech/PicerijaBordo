@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { onValue, child } from "firebase/database";
 import { completeOrdersRestoran } from "../firebase/refs";
+import { useCurrency } from "../contexts/CurrencyContext";
 
 export default function Racuni() {
+  const { formatCurrency } = useCurrency();
 
 useEffect(() => {
   window.scrollTo(0, 0);
@@ -268,19 +270,19 @@ if (loading) {
           PAZAR
         </div>
         <div style={{ fontSize: "clamp(28px, 5vw, 38px)", fontWeight: "bold", marginTop: 5 }}>
-          {totalPazar.toFixed(2)} €
+          {formatCurrency(totalPazar)}
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 12 }}>
           <div style={{ borderTop: "1px solid rgba(255,255,255,.25)", paddingTop: 8 }}>
             <div style={{ fontSize: 11, opacity: 0.82, fontWeight: 800 }}>I-smjena</div>
             <div style={{ fontSize: "clamp(16px, 3.5vw, 21px)", fontWeight: 750, marginTop: 3 }}>
-              {firstShiftTotal.toFixed(2)} €
+              {formatCurrency(firstShiftTotal)}
             </div>
           </div>
           <div style={{ borderTop: "1px solid rgba(255,255,255,.25)", paddingTop: 8 }}>
             <div style={{ fontSize: 11, opacity: 0.82, fontWeight: 800 }}>II-smjena</div>
             <div style={{ fontSize: "clamp(16px, 3.5vw, 21px)", fontWeight: 750, marginTop: 3 }}>
-              {secondShiftTotal.toFixed(2)} €
+              {formatCurrency(secondShiftTotal)}
             </div>
           </div>
         </div>
@@ -383,7 +385,7 @@ if (loading) {
               </div>
 
               <div style={{ fontWeight: "bold", color: order.obrisano ? "#C62828" : "inherit" }}>
-                {order.totalPrice} €
+                {formatCurrency(order.totalPrice)}
               </div>
             </div>
           </div>
@@ -486,7 +488,7 @@ if (loading) {
               fontWeight: "bold",
               fontSize: 18
             }}>
-              {selectedOrder.totalPrice} €
+              {formatCurrency(selectedOrder.totalPrice)}
             </div>
 
           </div>

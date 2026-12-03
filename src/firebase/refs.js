@@ -9,6 +9,10 @@ export const root = () => rootRestoran();
 export const rootRestoran = () =>
   ref(db, N.ROOT_RESTORAN);
 
+// Application settings live under the existing restaurant root.
+export const currencySettingRef = () =>
+  child(child(rootRestoran(), N.APP_SETTINGS), N.CURRENCY);
+
 export const voiceUsageRef = () =>
   child(rootRestoran(), N.VOICE_USAGE);
 

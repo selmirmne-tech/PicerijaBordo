@@ -21,6 +21,7 @@ import QrMenu from "./pages/QrMenu";
 import { appUpdateRestoran, infoConnected, usersRestoran } from "./firebase/refs";
 import { auth } from "./firebase/config";
 import { APP_VERSION } from "./config/appVersion";
+import { CurrencyProvider } from "./contexts/CurrencyContext";
 
 const getUser = () => {
   try {
@@ -289,6 +290,7 @@ useEffect(() => {
     <BrowserRouter>
       <DashboardBackGuard />
       <div inert={connectionUnavailable}>
+      <CurrencyProvider enabled={Boolean(verifiedUser)}>
       {verifiedUser && versionBlockReason ? (
         <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#f4f7f6", fontFamily: "Inter,system-ui,sans-serif", color: "#17231f" }}>
           <section role="alert" aria-labelledby="version-block-title" style={{ width: "100%", maxWidth: 480, padding: 28, borderRadius: 18, background: "white", border: "1px solid #e2eae6", boxShadow: "0 18px 50px #173d3118", textAlign: "center" }}>
@@ -431,6 +433,7 @@ useEffect(() => {
         {/* fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>}
+      </CurrencyProvider>
       </div>
       {connectionUnavailable && <div aria-hidden="true" style={{ position: "fixed", zIndex: 9998, inset: 0, background: "rgba(255, 193, 7, .22)", backdropFilter: "blur(2px)", cursor: "wait" }} />}
       {connectionUnavailable && connectionMessageVisible && <>

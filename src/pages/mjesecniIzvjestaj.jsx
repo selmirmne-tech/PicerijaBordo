@@ -5,8 +5,7 @@ import {
   usersRestoran,
   waiterMonthStatistics,
 } from "../firebase/refs";
-
-const money = (value) => `${(Number(value) || 0).toLocaleString("sr-Latn", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+import { useCurrency } from "../contexts/CurrencyContext";
 
 const monthTitle = (key) => {
   const [year, month] = key.split("-").map(Number);
@@ -22,6 +21,8 @@ const dateTitle = (year, month, day) => {
 };
 
 export default function MjesecniIzvjestaj() {
+  const { formatCurrency } = useCurrency();
+  const money = formatCurrency;
   const [months, setMonths] = useState([]);
   const [users, setUsers] = useState({});
   const [selectedMonth, setSelectedMonth] = useState(null);

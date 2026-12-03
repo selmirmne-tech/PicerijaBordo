@@ -6,6 +6,7 @@ import { update, get } from "firebase/database";
 
 import * as N from "../firebase/nodes";
 import ResetDialog from "../components/ResetDialog";
+import { useCurrency } from "../contexts/CurrencyContext";
 import {
   rootRestoran,
   totalPriceRestoran,
@@ -18,6 +19,7 @@ import {
 import { useNavigate } from "react-router-dom";
 
 export default function Stats() {
+const { formatCurrency } = useCurrency();
 
 const statsUser = (() => {
   try { return JSON.parse(localStorage.getItem("user") || "null"); }
@@ -561,7 +563,7 @@ style={{
             marginTop: 6
           }}
         >
-          {data.TotalRestoran ?? 0} €
+          {formatCurrency(data.TotalRestoran ?? 0)}
         </div>
 
       </div>
@@ -601,7 +603,7 @@ boxShadow:"0 4px 14px rgba(0,0,0,0.06)"
               marginTop: 4
             }}
           >
-            {data.TotalPrva ?? 0} €
+            {formatCurrency(data.TotalPrva ?? 0)}
           </div>
 
         </div>
@@ -626,7 +628,7 @@ boxShadow:"0 4px 14px rgba(0,0,0,0.06)"
               marginTop: 4
             }}
           >
-            {data.TotalDruga ?? 0} €
+            {formatCurrency(data.TotalDruga ?? 0)}
           </div>
 
         </div>

@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
-import { child, get, limitToFirst, onValue, orderByKey, query, update } from "firebase/database";
+import { child, get, limitToFirst, onValue, orderByKey, query, set, update } from "firebase/database";
 import { Settings } from "lucide-react";
-import { menuData, menuDrinkItems, menuRestoran, ordersRestoran, smjenaRef } from "../firebase/refs";
+import { menuData, menuDrinkItems, menuRestoran, ordersRestoran, smjenaRef, currencySettingRef, usersRestoran } from "../firebase/refs";
+import { auth } from "../firebase/config";
+import { useCurrency } from "../contexts/CurrencyContext";
+import { CURRENCIES } from "../utils/currency";
 import * as N from "../firebase/nodes";
 
 const panel = { background: "white", border: "1px solid #e1eae5", borderRadius: 18, padding: 20, boxShadow: "0 6px 20px #173d3109" };
 
 export default function SettingsAdmin() {
+  const { currency, ready: currencyReady } = useCurrency();
   const [menuSettings, setMenuSettings] = useState({ food: true, drinks: true });
   const [menuReady, setMenuReady] = useState(false);
   const [menuBusy, setMenuBusy] = useState(false);
@@ -15,6 +19,7 @@ export default function SettingsAdmin() {
   const [shiftBusy, setShiftBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [toast, setToast] = useState("");
+  const [currencyBusy, setCurrencyBusy] = useState(false);
   const showToast = (text) => {
     setToast(text);
     window.setTimeout(() => setToast(""), 2600);
@@ -126,6 +131,26 @@ export default function SettingsAdmin() {
     }
   };
 
+  const changeCurrency = async (nextCurrency) => {
+    if (!currencyReady || currencyBusy || nextCurrency === currency) return;
+    setCurrencyBusy(true);
+    setMessage("");
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error("Administrator nije prijavljen.");
+      const profile = await get(child(usersRestoran(), currentUser.uid));
+      if (profile.child("titula").val() !== "Administrator") {
+        throw new Error("Samo administrator može promijeniti valutu.");
+      }
+      await set(currencySettingRef(), nextCurrency);
+      showToast("Valuta je sačuvana.");
+    } catch (error) {
+      setMessage(`Valuta nije sačuvana: ${error.message}`);
+    } finally {
+      setCurrencyBusy(false);
+    }
+  };
+
   const optionStyle = { display: "flex", alignItems: "center", gap: 10, minHeight: 42, padding: "8px 10px", border: "1px solid #dce7e1", borderRadius: 11, background: "#fbfdfc", color: "#36584b", fontSize: 14, fontWeight: 700, cursor: "pointer" };
 
   return (
@@ -146,6 +171,17 @@ export default function SettingsAdmin() {
               </label>
             ))}
           </div>
+        </section>
+
+        <section style={{ ...panel, marginBottom: 14 }}>
+          <h2 style={{ margin: "0 0 5px", color: "#174d3d", fontSize: 18 }}>Valuta sistema</h2>
+          <p style={{ margin: "0 0 14px", color: "#687974", fontSize: 13, lineHeight: 1.45 }}>Valuta se koristi u obje aplikacije.</p>
+          <label style={{ display: "grid", gap: 7, maxWidth: 360, color: "#36584b", fontSize: 14, fontWeight: 700 }}>
+            Izaberi valutu
+            <select value={currency} disabled={!currencyReady || currencyBusy} onChange={(event) => void changeCurrency(event.target.value)} style={{ minHeight: 44, padding: "9px 12px", border: "1px solid #dce7e1", borderRadius: 11, background: "#fbfdfc", color: "#17231f", font: "inherit" }}>
+              {CURRENCIES.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
+            </select>
+          </label>
         </section>
 
         <section style={panel}>
