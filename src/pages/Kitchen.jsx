@@ -34,6 +34,7 @@ import {
   menuDrinkItems,
   menuShowFood,
   menuShowDrinks,
+  kitchenOrdersTogetherSettingRef,
 } from "../firebase/refs";
 import { sentenceCase } from "./animationText";
 
@@ -84,6 +85,8 @@ const [showBottom, setShowBottom] = useState(true);
   const [orders, setOrders] = useState([]);
   const [deletedOrders, setDeletedOrders] = useState([]);
   const [selectedDepartment, setSelectedDepartment] = useState("food");
+  const [ordersTogether, setOrdersTogether] = useState(false);
+  const ordersTogetherRef = useRef(false);
   const [menuDepartmentCache] = useState(readKitchenDepartmentCache);
   const [menuVisibilitySettings, setMenuVisibilitySettings] = useState(() => menuDepartmentCache?.settings ?? { food: null, drinks: null });
   const [menuDepartmentAvailability, setMenuDepartmentAvailability] = useState(() => menuDepartmentCache?.availability ?? { food: true, drinks: true });
@@ -98,6 +101,7 @@ const [showBottom, setShowBottom] = useState(true);
   const isInitialWebOrdersRef = useRef(true);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const orderDialogContentRef = useRef(null);
+  const orderDialogHistoryEntryRef = useRef(false);
   const selectedOrderId = selectedOrder?.orderId;
   const [toast, setToast] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -110,6 +114,48 @@ const [showBottom, setShowBottom] = useState(true);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [selectedOrderId]);
+
+  const openOrderDialog = (order) => {
+    if (!order) return;
+    if (!orderDialogHistoryEntryRef.current) {
+      const currentState = window.history.state && typeof window.history.state === "object"
+        ? window.history.state
+        : {};
+      window.history.pushState(
+        { ...currentState, kitchenOrderDialog: true },
+        "",
+        window.location.href,
+      );
+      orderDialogHistoryEntryRef.current = true;
+    }
+    setSelectedOrder(order);
+  };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (!orderDialogHistoryEntryRef.current) return;
+      orderDialogHistoryEntryRef.current = false;
+      setSelectedOrder(null);
+      setShowDeleteConfirm(false);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (selectedOrderId || !orderDialogHistoryEntryRef.current) return;
+    orderDialogHistoryEntryRef.current = false;
+    window.history.back();
+  }, [selectedOrderId]);
+
+  useEffect(() => {
+    if (!showDeleteConfirm || !selectedOrderId) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      const content = orderDialogContentRef.current;
+      if (content) content.scrollTo({ top: content.scrollHeight, behavior: "smooth" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [showDeleteConfirm, selectedOrderId]);
 
   const isProcessingRef = useRef(false);
   const wakeLockRef = useRef(null);
@@ -128,11 +174,16 @@ const [deletingOrderId, setDeletingOrderId] = useState(null);
   const userRole = currentUser?.titula || "";
 
   useEffect(() => {
-    if (userRole === "Sank") {
+    if (ordersTogether) {
+      setSelectedDepartment("all");
+    } else if (userRole === "Sank") {
       setSelectedDepartment("drinks");
     } else {
       setSelectedDepartment("food");
     }
+  }, [userRole, ordersTogether]);
+
+  useEffect(() => {
     setShowDeletedOrders(false);
   }, [userRole]);
 
@@ -149,6 +200,11 @@ const [deletingOrderId, setDeletingOrderId] = useState(null);
         drinks: typeof snapshot.val() === "boolean" ? snapshot.val() : null,
       }));
     });
+    const unsubscribeTogether = onValue(kitchenOrdersTogetherSettingRef(), (snapshot) => {
+      const enabled = snapshot.val() === true;
+      ordersTogetherRef.current = enabled;
+      setOrdersTogether(enabled);
+    });
     const unsubscribeFoodAvailability = onValue(
       query(menuData(), orderByKey(), limitToFirst(1)),
       (snapshot) => setMenuDepartmentAvailability((current) => ({ ...current, food: snapshot.exists() })),
@@ -160,6 +216,7 @@ const [deletingOrderId, setDeletingOrderId] = useState(null);
     return () => {
       unsubscribeFood();
       unsubscribeDrinks();
+      unsubscribeTogether();
       unsubscribeFoodAvailability();
       unsubscribeDrinksAvailability();
     };
@@ -186,6 +243,7 @@ const [deletingOrderId, setDeletingOrderId] = useState(null);
 
   const canComplete = !showDeletedOrders && (
     userRole === "Administrator" ||
+    (ordersTogether && selectedDepartment === "all" && (userRole === "Kuhinja" || userRole === "Sank")) ||
     (userRole === "Kuhinja" && selectedDepartment === "food") ||
     (userRole === "Sank" && selectedDepartment === "drinks")
   );
@@ -416,10 +474,10 @@ const vibrate = () => {
   useEffect(() => {
     if (deletedOrders.length > 0 || !showDeletedOrders) return;
     setShowDeletedOrders(false);
-    setSelectedDepartment(userRole === "Sank" ? "drinks" : "food");
+    setSelectedDepartment(ordersTogether ? "all" : userRole === "Sank" ? "drinks" : "food");
     setSelectedOrder(null);
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [deletedOrders.length, showDeletedOrders, userRole]);
+  }, [deletedOrders.length, showDeletedOrders, userRole, ordersTogether]);
 
   const parseCustomTime = (str) => {
     if (!str) return null;
@@ -529,6 +587,16 @@ const getWaitMinutes = (order, nowTs) => {
       itemTypes: indices.map((index) => types[index] || "food"),
     };
   };
+
+  const filterOrderTogether = (order) => {
+    if (!order || order.deleted === true) return null;
+    const types = Array.isArray(order.itemTypes) ? order.itemTypes : [];
+    const hasFood = types.length === 0 || types.some((type) => type !== "drinks");
+    const hasDrinks = types.some((type) => type === "drinks");
+    const foodStarted = !hasFood || String(order.priprema ?? "0") === "1";
+    const drinksStarted = !hasDrinks || String(order.priprema1 ?? order.priprema ?? "0") === "1";
+    return { ...order, department: "all", priprema: foodStarted && drinksStarted ? "1" : "0" };
+  };
   
   const parseOrderPrice = (price) => {
     if (typeof price === "number") {
@@ -620,7 +688,7 @@ const getWaitMinutes = (order, nowTs) => {
             setKitchenFlash(true);
             setTimeout(() => setKitchenFlash(false), 1000);
             if (userRole === "Kuhinja") {
-              setSelectedDepartment("food");
+              setSelectedDepartment(ordersTogetherRef.current ? "all" : "food");
               setShowDeletedOrders(false);
               setSelectedOrder(null);
             }
@@ -629,7 +697,7 @@ const getWaitMinutes = (order, nowTs) => {
             setBarFlash(true);
             setTimeout(() => setBarFlash(false), 1000);
             if (userRole === "Sank") {
-              setSelectedDepartment("drinks");
+              setSelectedDepartment(ordersTogetherRef.current ? "all" : "drinks");
               setShowDeletedOrders(false);
               setSelectedOrder(null);
             }
@@ -832,7 +900,7 @@ const getWaitMinutes = (order, nowTs) => {
   const processCompletionJob = async (job) => {
     const { orderId, userId } = job;
     const token = uniqueLockAttemptToken(`${job.token}:${getWebClientId()}`);
-    const department = job.department === "drinks" ? "drinks" : "food";
+    const department = job.department === "all" ? "all" : job.department === "drinks" ? "drinks" : "food";
     const completedField = department === "food" ? "foodCompleted" : "drinkCompleted";
     const globalRef = globalLockRef();
     let globalAttempted = false;
@@ -860,9 +928,15 @@ const getWaitMinutes = (order, nowTs) => {
         const types = Array.isArray(current.itemTypes) ? current.itemTypes : [];
         const hasFood = types.length === 0 || types.some((type) => type !== "drinks");
         const hasDrinks = types.some((type) => type === "drinks");
-        if ((department === "food" && !hasFood) || (department === "drinks" && !hasDrinks)) return undefined;
-        current[completedField] = true;
-        current[`${department}CompletedBy`] = currentUser?.ime || currentUser?.name || userId;
+        if (department !== "all" && ((department === "food" && !hasFood) || (department === "drinks" && !hasDrinks))) return undefined;
+        if (department === "all") {
+          const completedBy = currentUser?.ime || currentUser?.name || userId;
+          if (hasFood) { current.foodCompleted = true; current.foodCompletedBy = completedBy; }
+          if (hasDrinks) { current.drinkCompleted = true; current.drinksCompletedBy = completedBy; }
+        } else {
+          current[completedField] = true;
+          current[`${department}CompletedBy`] = currentUser?.ime || currentUser?.name || userId;
+        }
         if ((!hasFood || current.foodCompleted === true) &&
             (!hasDrinks || current.drinkCompleted === true)) {
           current.finalizationState = "ready";
@@ -880,6 +954,7 @@ const getWaitMinutes = (order, nowTs) => {
       const markedHasDrinks = markedTypes.some((type) => type === "drinks");
       if ((markedHasFood && markedOrder.foodCompleted !== true) ||
           (markedHasDrinks && markedOrder.drinkCompleted !== true)) {
+        if (department === "all") return "review";
         sendPushNotification(
           userId,
           orderId,
@@ -933,6 +1008,7 @@ const getWaitMinutes = (order, nowTs) => {
       if ((hasFood && finalOrder.foodCompleted !== true) ||
           (hasDrinks && finalOrder.drinkCompleted !== true)) {
         await releaseOwnedLock(globalRef, token, "False").catch(console.error);
+        if (department === "all") return "review";
         const pushTitle = getDepartmentNotificationTitle(department);
         const pushBody = getDepartmentItemNames(finalOrder, department);
         sendPushNotification(userId, orderId, pushTitle, pushBody).catch((error) =>
@@ -1212,12 +1288,27 @@ const getWaitMinutes = (order, nowTs) => {
     if (!order?.orderId || order.archived) return;
     const department = order.department === "drinks" ? "drinks" : "food";
     const canManagePreparation = userRole === "Administrator"
+      || (ordersTogether && order.department === "all" && (userRole === "Kuhinja" || userRole === "Sank"))
       || (department === "food" && userRole === "Kuhinja")
       || (department === "drinks" && userRole === "Sank");
     if (!canManagePreparation) return;
 
     const currentVal = String(order.priprema || "0");
     const nextVal = currentVal === "1" ? "0" : "1";
+
+    if (ordersTogether && order.department === "all") {
+      const types = Array.isArray(order.itemTypes) ? order.itemTypes : [];
+      const hasFood = types.length === 0 || types.some((type) => type !== "drinks");
+      const hasDrinks = types.some((type) => type === "drinks");
+      const preparation = {};
+      if (hasFood) preparation.priprema = nextVal;
+      if (hasDrinks) preparation.priprema1 = nextVal;
+      update(orderRef(order.orderId), preparation).catch((err) => {
+        console.error("[TOGGLE_PRIPREMA] Error:", err);
+        showToast("Greška pri ažuriranju statusa pripreme.");
+      });
+      return;
+    }
 
     const preparationRef = department === "drinks"
       ? orderDrinkPreparation(order.orderId)
@@ -1234,11 +1325,14 @@ const getWaitMinutes = (order, nowTs) => {
 
   const visibleOrders = showDeletedOrders
     ? deletedOrders
+    : ordersTogether && selectedDepartment === "all"
+      ? orders.map(filterOrderTogether).filter(Boolean)
     : ((selectedDepartment === "food" && menuDepartmentVisibility.food)
       || (selectedDepartment === "drinks" && menuDepartmentVisibility.drinks))
       ? orders.map((order) => filterOrderForDepartment(order, selectedDepartment)).filter(Boolean)
       : [];
   const selectDepartmentTab = (department) => {
+    if (department === "all" && !ordersTogether) return;
     if ((department === "food" && !menuDepartmentVisibility.food)
       || (department === "drinks" && !menuDepartmentVisibility.drinks)) return;
     setSelectedDepartment(department);
@@ -1268,7 +1362,7 @@ const getWaitMinutes = (order, nowTs) => {
         const kitchenCount = orders.map((o) => filterOrderForDepartment(o, "food")).filter(Boolean).length;
         const barCount = orders.map((o) => filterOrderForDepartment(o, "drinks")).filter(Boolean).length;
         const deletedCount = deletedOrders.length;
-        const isKitchenActive = !showDeletedOrders && selectedDepartment === "food";
+        const isKitchenActive = !showDeletedOrders && (ordersTogether ? selectedDepartment === "all" : selectedDepartment === "food");
         const isBarActive = !showDeletedOrders && selectedDepartment === "drinks";
         const isDeletedActive = showDeletedOrders;
 
@@ -1277,7 +1371,7 @@ const getWaitMinutes = (order, nowTs) => {
             {/* TAB 1: KUHINJA */}
             <button
               type="button"
-              onClick={() => selectDepartmentTab("food")}
+              onClick={() => selectDepartmentTab(ordersTogether ? "all" : "food")}
               style={{
                 flex: 1,
                 position: "relative",
@@ -1297,7 +1391,7 @@ const getWaitMinutes = (order, nowTs) => {
                   ? "linear-gradient(135deg, #105c49, #0d4a3b)"
                   : "#ffffff",
                 cursor: "pointer",
-                display: menuDepartmentVisibility.food ? "flex" : "none",
+                display: (ordersTogether ? menuDepartmentVisibility.food || menuDepartmentVisibility.drinks : menuDepartmentVisibility.food) ? "flex" : "none",
                 alignItems: "center",
                 justifyContent: "center",
                 boxShadow: kitchenFlash
@@ -1308,7 +1402,7 @@ const getWaitMinutes = (order, nowTs) => {
                 transition: "all 0.2s ease",
               }}
             >
-              <span>Kuhinja</span>
+              <span>{ordersTogether ? "SVE" : "Kuhinja"}</span>
               <span
                 style={{
                   position: "absolute",
@@ -1329,7 +1423,7 @@ const getWaitMinutes = (order, nowTs) => {
                   border: "1.5px solid #ffffff",
                 }}
               >
-                {kitchenCount}
+                {ordersTogether ? orders.length : kitchenCount}
               </span>
             </button>
 
@@ -1356,7 +1450,7 @@ const getWaitMinutes = (order, nowTs) => {
                   ? "linear-gradient(135deg, #105c49, #0d4a3b)"
                   : "#ffffff",
                 cursor: "pointer",
-                display: menuDepartmentVisibility.drinks ? "flex" : "none",
+                display: !ordersTogether && menuDepartmentVisibility.drinks ? "flex" : "none",
                 alignItems: "center",
                 justifyContent: "center",
                 boxShadow: barFlash
@@ -1470,7 +1564,7 @@ style={{
               const sourceOrder = order.archived
                 ? order
                 : orders.find((source) => source.orderId === order.orderId) || order;
-              setSelectedOrder({ ...sourceOrder, department: selectedDepartment });
+              openOrderDialog({ ...sourceOrder, department: selectedDepartment });
             }}
           style={{
     background: order.archived ? "#fff0f0" : String(order.priprema) === "1" ? "#fafffb" : "#fff",
@@ -1611,6 +1705,7 @@ boxShadow:"0 4px 12px rgba(255,193,7,.15)"
 
               {!order.archived && (
                 userRole === "Administrator" ||
+                (ordersTogether && order.department === "all" && (userRole === "Kuhinja" || userRole === "Sank")) ||
                 (order.department === "food" && userRole === "Kuhinja") ||
                 (order.department === "drinks" && userRole === "Sank")
               ) && (

@@ -13,6 +13,9 @@ export const rootRestoran = () =>
 export const currencySettingRef = () =>
   child(child(rootRestoran(), N.APP_SETTINGS), N.CURRENCY);
 
+export const kitchenOrdersTogetherSettingRef = () =>
+  child(child(rootRestoran(), N.APP_SETTINGS), N.KITCHEN_ORDERS_TOGETHER);
+
 export const voiceUsageRef = () =>
   child(rootRestoran(), N.VOICE_USAGE);
 

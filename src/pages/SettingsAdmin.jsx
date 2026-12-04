@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { child, get, limitToFirst, onValue, orderByKey, query, set, update } from "firebase/database";
 import { Settings } from "lucide-react";
-import { menuData, menuDrinkItems, menuRestoran, ordersRestoran, smjenaRef, currencySettingRef, usersRestoran } from "../firebase/refs";
+import { menuData, menuDrinkItems, menuRestoran, ordersRestoran, smjenaRef, currencySettingRef, kitchenOrdersTogetherSettingRef, usersRestoran } from "../firebase/refs";
 import { auth } from "../firebase/config";
 import { useCurrency } from "../contexts/CurrencyContext";
 import { CURRENCIES } from "../utils/currency";
@@ -14,6 +14,9 @@ export default function SettingsAdmin() {
   const [menuSettings, setMenuSettings] = useState({ food: true, drinks: true });
   const [menuReady, setMenuReady] = useState(false);
   const [menuBusy, setMenuBusy] = useState(false);
+  const [ordersTogether, setOrdersTogether] = useState(false);
+  const [ordersTogetherReady, setOrdersTogetherReady] = useState(false);
+  const [ordersTogetherBusy, setOrdersTogetherBusy] = useState(false);
   const [allowShiftChanges, setAllowShiftChanges] = useState(true);
   const [shiftReady, setShiftReady] = useState(false);
   const [shiftBusy, setShiftBusy] = useState(false);
@@ -75,7 +78,14 @@ export default function SettingsAdmin() {
       setShiftReady(true);
       setMessage(`Ne mogu učitati dozvolu za smjene: ${error.message}`);
     });
-    return () => { offFoodFlag(); offDrinksFlag(); offFoodPresence(); offDrinksPresence(); offShift(); };
+    const offOrdersTogether = onValue(kitchenOrdersTogetherSettingRef(), (snapshot) => {
+      setOrdersTogether(snapshot.val() === true);
+      setOrdersTogetherReady(true);
+    }, (error) => {
+      setOrdersTogetherReady(true);
+      setMessage(`Ne mogu učitati prikaz narudžbi: ${error.message}`);
+    });
+    return () => { offFoodFlag(); offDrinksFlag(); offFoodPresence(); offDrinksPresence(); offShift(); offOrdersTogether(); };
   }, []);
 
   const changeMenuVisibility = async (key, checked) => {
@@ -131,6 +141,29 @@ export default function SettingsAdmin() {
     }
   };
 
+  const changeOrdersTogether = async (checked) => {
+    if (!ordersTogetherReady || ordersTogetherBusy || checked === ordersTogether) return;
+    const previous = ordersTogether;
+    setOrdersTogether(checked);
+    setOrdersTogetherBusy(true);
+    setMessage("");
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error("Administrator nije prijavljen.");
+      const profile = await get(child(usersRestoran(), currentUser.uid));
+      if (profile.child("titula").val() !== "Administrator") {
+        throw new Error("Samo administrator može promijeniti prikaz narudžbi.");
+      }
+      await set(kitchenOrdersTogetherSettingRef(), checked);
+      showToast("Prikaz narudžbi je sačuvan.");
+    } catch (error) {
+      setOrdersTogether(previous);
+      setMessage(`Prikaz narudžbi nije sačuvan: ${error.message}`);
+    } finally {
+      setOrdersTogetherBusy(false);
+    }
+  };
+
   const changeCurrency = async (nextCurrency) => {
     if (!currencyReady || currencyBusy || nextCurrency === currency) return;
     setCurrencyBusy(true);
@@ -163,13 +196,19 @@ export default function SettingsAdmin() {
         <section style={{ ...panel, marginBottom: 14 }}>
           <h2 style={{ margin: "0 0 5px", color: "#174d3d", fontSize: 18 }}>Prikaz menija za naručivanje</h2>
           <p style={{ margin: "0 0 14px", color: "#687974", fontSize: 13, lineHeight: 1.45 }}>Izaberi da li konobari vide hranu, piće ili oboje.</p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+          <div style={{ display: "flex", gap: 10 }}>
             {[{ key: "food", label: "HRANA" }, { key: "drinks", label: "PIĆE" }].map(({ key, label }) => (
-              <label key={key} style={{ ...optionStyle, flex: "1 1 180px", cursor: !menuReady || menuBusy ? "wait" : "pointer", opacity: menuReady ? 1 : .62 }}>
+              <label key={key} style={{ ...optionStyle, flex: "1 1 0", minWidth: 0, cursor: !menuReady || menuBusy ? "wait" : "pointer", opacity: menuReady ? 1 : .62 }}>
                 <input type="checkbox" checked={menuSettings[key]} disabled={!menuReady || menuBusy} onChange={(event) => void changeMenuVisibility(key, event.target.checked)} style={{ width: 18, height: 18, accentColor: "#176b55" }} />
                 {label}
               </label>
             ))}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, marginTop: 12, padding: "10px 12px", border: "1px solid #dce7e1", borderRadius: 11, background: "#fbfdfc", color: "#36584b", fontSize: 14, fontWeight: 700, opacity: ordersTogetherReady ? 1 : .62 }}>
+            <span>Prikaži sve narudžbe na jednom mjestu</span>
+            <button type="button" role="switch" aria-label="Prikaži sve narudžbe na jednom mjestu" aria-checked={ordersTogether} disabled={!ordersTogetherReady || ordersTogetherBusy} onClick={() => void changeOrdersTogether(!ordersTogether)} style={{ width: 46, height: 26, flex: "0 0 auto", padding: 3, border: 0, borderRadius: 999, background: ordersTogether ? "#176b55" : "#aab7b1", cursor: ordersTogetherReady && !ordersTogetherBusy ? "pointer" : "wait", transition: "background .18s ease" }}>
+              <span style={{ display: "block", width: 20, height: 20, borderRadius: "50%", background: "white", boxShadow: "0 1px 4px #0003", transform: ordersTogether ? "translateX(20px)" : "translateX(0)", transition: "transform .18s ease" }} />
+            </button>
           </div>
         </section>
 

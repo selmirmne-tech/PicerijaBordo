@@ -6,6 +6,7 @@
 export const ROOT_RESTORAN = "RestoranPizzerijaLira";
 export const APP_SETTINGS = "AppSettings";
 export const CURRENCY = "currency";
+export const KITCHEN_ORDERS_TOGETHER = "kitchenOrdersTogether";
 export const ORDERS_RESTORAN = "OrdersRestoran";
 export const ORDER_PREPARATION_FOOD = "priprema";
 export const ORDER_PREPARATION_DRINKS = "priprema1";
